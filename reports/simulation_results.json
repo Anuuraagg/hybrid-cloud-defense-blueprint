@@ -1,0 +1,92 @@
+{
+  "audit": {
+    "total_rules": 21,
+    "shadowed_rules": [],
+    "uncovered_boundaries": [],
+    "rules_by_boundary": {
+      "bnd_ext_dmz": 4,
+      "bnd_dmz_internal": 4,
+      "bnd_users_app": 3,
+      "bnd_soc_telemetry": 2,
+      "bnd_hybrid_tunnel": 3,
+      "bnd_cloud_ingress": 1,
+      "bnd_cloud_app": 1,
+      "bnd_cloud_data": 3
+    }
+  },
+  "simulation": {
+    "total_scenarios": 8,
+    "passed_scenarios": 8,
+    "scenarios": [
+      {
+        "id": "SIM-01",
+        "name": "Legitimate HTTPS Public -> DMZ WAF & Stateful Return",
+        "expected_outcome": "ALLOW",
+        "actual_outcome": "ALLOW",
+        "passed": true,
+        "details": "NEW=FW-EXT-01, RETURN=STATE-ESTABLISHED"
+      },
+      {
+        "id": "SIM-02",
+        "name": "External RCE/Log4j Probe Against DMZ Reverse Proxy",
+        "expected_outcome": "BLOCKED",
+        "actual_outcome": "BLOCKED",
+        "passed": true,
+        "details": "FW=FW-EXT-01:L7-BLOCK (WAF blocked malicious URI pattern '${jndi:'.); NIPS alerts=1"
+      },
+      {
+        "id": "SIM-03",
+        "name": "Zero-Day Phishing Detonation & Closed-Loop IOC Propagation",
+        "expected_outcome": "QUARANTINED_AND_PROPAGATED",
+        "actual_outcome": "QUARANTINED_MALWARE",
+        "passed": true,
+        "details": "SEG=QUARANTINED_MALWARE; DNS=TI-DNS-SINKHOLE; EDR=BLOCK_AND_QUARANTINE_FILE"
+      },
+      {
+        "id": "SIM-04",
+        "name": "Internal Lateral Movement (SMB/445) & Direct DB Bypass",
+        "expected_outcome": "BLOCKED",
+        "actual_outcome": "BLOCKED",
+        "passed": true,
+        "details": "SMB=FW-INT-02, DB=FW-INT-03, Core-NIDS=IDS-NIDS-CORE"
+      },
+      {
+        "id": "SIM-05",
+        "name": "Hybrid VPN Boundary: Legit App mTLS vs Workstation->Cloud Data Attack",
+        "expected_outcome": "LEGIT_ALLOW_ATTACK_DENY",
+        "actual_outcome": "ALLOW_DENY",
+        "passed": true,
+        "details": "Legit=FW-HYB-01, Attack=FW-HYB-02"
+      },
+      {
+        "id": "SIM-06",
+        "name": "Cloud IMDSv1 SSRF Credential Theft Attempt",
+        "expected_outcome": "BLOCKED",
+        "actual_outcome": "BLOCKED",
+        "passed": true,
+        "details": "FW=FW-CLD-04; Cloud-HIDS=IDS-HIDS-CLOUD-EBPF"
+      },
+      {
+        "id": "SIM-07",
+        "name": "Cloud Data Tier: Legit RDS mTLS vs Unauthorized Internet Exfiltration",
+        "expected_outcome": "LEGIT_ALLOW_EXFIL_DENY",
+        "actual_outcome": "ALLOW_DENY",
+        "passed": true,
+        "details": "RDS=FW-CLD-03, Exfil=FW-CLD-05"
+      },
+      {
+        "id": "SIM-08",
+        "name": "Endpoint Ransomware & LSASS Credential Dump Containment",
+        "expected_outcome": "HOST_ISOLATED",
+        "actual_outcome": "ISOLATE_HOST",
+        "passed": true,
+        "details": "EDR=ISOLATE_HOST; HIDS_Quarantine=wks-eng-19"
+      }
+    ]
+  },
+  "artifacts": {
+    "drawio_diagram": "C:\\Users\\Abc\\Downloads\\OJT\\hybrid_cloud_defense_blueprint\\diagrams\\hybrid_cloud_topology.drawio",
+    "png_diagram": "C:\\Users\\Abc\\Downloads\\OJT\\hybrid_cloud_defense_blueprint\\diagrams\\hybrid_cloud_topology.png",
+    "audit_markdown": "C:\\Users\\Abc\\Downloads\\OJT\\hybrid_cloud_defense_blueprint\\reports\\blueprint_audit.md"
+  }
+}
