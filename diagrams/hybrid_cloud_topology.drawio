@@ -1,0 +1,83 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" modified="2026-12-08T00:00:00.000Z" agent="hybrid_cloud_defense_blueprint" version="24.0.0" type="device">
+  <diagram id="hybrid-defense-topology" name="Hybrid Cloud Defense Blueprint">
+    <mxGraphModel dx="1880" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1900" pageHeight="700" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="grp_onprem" value="ON-PREMISES ENTERPRISE NETWORK (10.10.0.0/16 &amp; 10.20.0.0/16)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#333333;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="315" y="10" width="640" height="595" as="geometry" />
+        </mxCell>
+        <mxCell id="grp_cloud" value="CLOUD PRODUCTION VPC (10.200.0.0/16) + INSPECTION HUB (10.100.0.0/24)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#0066cc;strokeWidth=2;dashed=1;verticalAlign=top;fontStyle=1;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1245" y="10" width="625" height="595" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_external" value="&lt;b&gt;External / Untrusted Internet&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 0.0.0.0/0 | Trust: untrusted&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• External Clients &amp; Browsers&lt;br/&gt;• External SMTP Relays&lt;br/&gt;• Threat Actors / Botnets" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="220" height="540" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_onprem_dmz" value="&lt;b&gt;On-Premises DMZ (VLAN 10)&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.10.10.0/24 | Trust: semi_trusted&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Reverse Proxy / WAF (10.10.10.10)&lt;br/&gt;• Public API Relay (10.10.10.20)&lt;br/&gt;• Secure Email Gateway (10.10.10.30)&lt;br/&gt;• External DNS + Sinkhole (10.10.10.40)&lt;br/&gt;&lt;b&gt;Sensors:&lt;/b&gt;&lt;br/&gt;[NIPS] IDS-NIPS-PERIMETER&lt;br/&gt;[HIDS] IDS-HIDS-DMZ" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="340" y="40" width="260" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_onprem_users" value="&lt;b&gt;On-Prem Corporate Users (VLAN 20)&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.20.10.0/24 | Trust: internal_restricted&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Employee Endpoints (EDR + HIDS)&lt;br/&gt;• Internal Mail Client&lt;br/&gt;&lt;b&gt;Sensors:&lt;/b&gt;&lt;br/&gt;[HIDS] IDS-HIDS-ENDPOINTS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="340" y="330" width="260" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_onprem_app_db" value="&lt;b&gt;On-Prem Internal App &amp; DB (VLAN 30)&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.20.20.0/24 | Trust: internal_sensitive&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Core ERP/App Server (10.20.20.20)&lt;br/&gt;• Internal Mail Relay (10.20.20.40)&lt;br/&gt;• Primary Database (10.20.20.100)&lt;br/&gt;&lt;b&gt;Sensors:&lt;/b&gt;&lt;br/&gt;[NIDS] IDS-NIDS-CORE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="40" width="270" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_onprem_soc_mgmt" value="&lt;b&gt;On-Prem SOC &amp; Management (VLAN 40)&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.20.30.0/24 | Trust: high_privilege&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• SIEM / SOAR Platform (10.20.30.10)&lt;br/&gt;• Zero-Day Malware Sandbox (10.20.30.20)&lt;br/&gt;• PAM Jump / Bastion Host (10.20.30.30)&lt;br/&gt;• IDS/IPS &amp; EDR Manager (10.20.30.40)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="660" y="330" width="270" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_hybrid_interconnect" value="&lt;b&gt;Hybrid VPN / Direct Connect Transit&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 172.16.254.0/30 | Trust: encrypted_transit&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• IPsec VPN Tunnel (AES-256-GCM)&lt;br/&gt;• BGP Route Reflector / Direct Connect" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="970" y="115" width="225" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_cloud_inspection_vpc" value="&lt;b&gt;Cloud Security Inspection VPC&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.100.0.0/24 | Trust: security_inspection&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Transit Gateway (tgw-hybrid)&lt;br/&gt;• Gateway Load Balancer (GWLB)&lt;br/&gt;• Virtual NGFW + Suricata NIPS (10.100.0.10)&lt;br/&gt;&lt;b&gt;Sensors:&lt;/b&gt;&lt;br/&gt;[NIPS] IDS-NIPS-CLOUD-GWLB" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1265" y="65" width="260" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_cloud_public" value="&lt;b&gt;Cloud VPC Public Ingress Subnet&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.200.1.0/24 | Trust: semi_trusted&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Cloud ALB + OWASP WAF (10.200.1.10)&lt;br/&gt;• Managed NAT Gateway (10.200.1.20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1575" y="40" width="275" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_cloud_private_app" value="&lt;b&gt;Cloud VPC Private App Subnet&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.200.2.0/24 | Trust: internal_sensitive&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Microservice API Cluster (10.200.2.20)&lt;br/&gt;• eBPF Runtime Sensor / Falco + EDR&lt;br/&gt;&lt;b&gt;Sensors:&lt;/b&gt;&lt;br/&gt;[HIDS] IDS-HIDS-CLOUD-EBPF" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1575" y="230" width="275" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="zone_cloud_isolated_data" value="&lt;b&gt;Cloud VPC Isolated Data Subnet&lt;/b&gt;&lt;br/&gt;&lt;i&gt;CIDR: 10.200.3.0/24 | Trust: crown_jewels&lt;/i&gt;&lt;br/&gt;&lt;hr/&gt;• Managed RDS PostgreSQL (10.200.3.10)&lt;br/&gt;• S3 / KMS PrivateLink Endpoint (10.200.3.50)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=2;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="1575" y="430" width="275" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_01" value="fw-onprem-edge&lt;br/&gt;TLS 1.3 + WAF + Inline NIPS&lt;br/&gt;TCP 443 / SMTP 25,587" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#b85450;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_external" target="zone_onprem_dmz">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_02" value="Cloud Edge WAF + Shield&lt;br/&gt;HTTPS 443 Only (OWASP CRS)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#b85450;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_external" target="zone_cloud_public">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_03" value="fw-onprem-core&lt;br/&gt;mTLS 8443 + CDR Clean Mail&lt;br/&gt;(DMZ -&gt; DB Blocked)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#d79b00;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_onprem_dmz" target="zone_onprem_app_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_04" value="Sandbox API (TCP 443)&lt;br/&gt;Unknown Attachment Detonation" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#9673a6;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_onprem_dmz" target="zone_onprem_soc_mgmt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_05" value="fw-onprem-core&lt;br/&gt;OIDC HTTPS 443/8443&lt;br/&gt;(Direct DB &amp; SMB/445 Blocked)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#6c8ebf;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_onprem_users" target="zone_onprem_app_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_06" value="PAM Bastion MFA + SIEM TLS&lt;br/&gt;Out-of-Band Control Plane" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#9673a6;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_onprem_soc_mgmt" target="zone_onprem_app_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_07" value="IPsec IKEv2 + BGP&lt;br/&gt;AES-256-GCM" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#d6b656;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_onprem_app_db" target="zone_hybrid_interconnect">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_08" value="Transit Gateway&lt;br/&gt;GWLB + Suricata NIPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#9673a6;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_hybrid_interconnect" target="zone_cloud_inspection_vpc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_09" value="mTLS 8443&lt;br/&gt;(SMB/RDP &amp; User-&gt;Data Blocked)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#82b366;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_cloud_inspection_vpc" target="zone_cloud_private_app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_10" value="Stateful SG + NACL&lt;br/&gt;JWT Verified TCP 8080" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#d79b00;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_cloud_public" target="zone_cloud_private_app">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge_11" value="Stateful SG + PrivateLink&lt;br/&gt;RDS 5432 / KMS 443 (No IGW)" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeWidth=2;strokeColor=#666666;fontSize=10;fontStyle=1;labelBackgroundColor=#ffffff;" edge="1" parent="1" source="zone_cloud_private_app" target="zone_cloud_isolated_data">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_box" value="&lt;b&gt;Defense-in-Depth Layers&lt;/b&gt;&lt;br/&gt;1. Stateful + L7 NGFW &amp;amp; WAF at every boundary&lt;br/&gt;2. Inline NIPS (DMZ + Cloud GWLB) &amp;amp; Passive TAP NIDS (Core)&lt;br/&gt;3. HIDS / EDR + eBPF Runtime (Endpoints, DMZ, Cloud)&lt;br/&gt;4. SEG DMARC/CDR + Zero-Day Sandbox -&gt; Automated STIX IOC Push" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffcc;strokeColor=#999900;align=left;verticalAlign=top;spacing=8;fontSize=11;" vertex="1" parent="1">
+          <mxGeometry x="980" y="360" width="220" height="220" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
