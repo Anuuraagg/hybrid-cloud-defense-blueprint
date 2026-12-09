@@ -1,0 +1,166 @@
+organization: "Simulated Enterprise Hybrid Cloud"
+version: "1.0.0"
+
+zones:
+  - id: external
+    name: "External / Untrusted Internet"
+    environment: "external"
+    trust_level: "untrusted"
+    cidr: "0.0.0.0/0"
+    description: "Public internet users, external email relays, threat actors, and SaaS endpoints."
+    components:
+      - "External Clients & Browsers"
+      - "External SMTP Relays"
+      - "Threat Actors / Botnets"
+
+  - id: onprem_dmz
+    name: "On-Premises DMZ (VLAN 10)"
+    environment: "on_premises"
+    trust_level: "semi_trusted"
+    cidr: "10.10.10.0/24"
+    gateway: "10.10.10.1"
+    description: "Perimeter-isolated zone for internet-facing reverse proxies, email gateway, and DNS."
+    components:
+      - "Reverse Proxy / WAF (10.10.10.10)"
+      - "Public API Relay (10.10.10.20)"
+      - "Secure Email Gateway (10.10.10.30)"
+      - "External DNS + Sinkhole (10.10.10.40)"
+
+  - id: onprem_users
+    name: "On-Prem Corporate Users (VLAN 20)"
+    environment: "on_premises"
+    trust_level: "internal_restricted"
+    cidr: "10.20.10.0/24"
+    gateway: "10.20.10.1"
+    description: "Employee workstations with NGAV/EDR, 802.1X NAC, and micro-segmented peer isolation."
+    components:
+      - "Employee Endpoints (EDR + HIDS)"
+      - "Internal Mail Client"
+
+  - id: onprem_app_db
+    name: "On-Prem Internal App & DB (VLAN 30)"
+    environment: "on_premises"
+    trust_level: "internal_sensitive"
+    cidr: "10.20.20.0/24"
+    gateway: "10.20.20.1"
+    description: "Core enterprise applications, internal mail relay, and relational databases."
+    components:
+      - "Core ERP/App Server (10.20.20.20)"
+      - "Internal Mail Relay (10.20.20.40)"
+      - "Primary Database (10.20.20.100)"
+
+  - id: onprem_soc_mgmt
+    name: "On-Prem SOC & Management (VLAN 40)"
+    environment: "on_premises"
+    trust_level: "high_privilege"
+    cidr: "10.20.30.0/24"
+    gateway: "10.20.30.1"
+    description: "Dedicated out-of-band security operations, SIEM/SOAR, malware sandbox, and PAM bastion."
+    components:
+      - "SIEM / SOAR Platform (10.20.30.10)"
+      - "Zero-Day Malware Sandbox (10.20.30.20)"
+      - "PAM Jump / Bastion Host (10.20.30.30)"
+      - "IDS/IPS & EDR Manager (10.20.30.40)"
+
+  - id: hybrid_interconnect
+    name: "Hybrid VPN / Direct Connect Transit"
+    environment: "hybrid_link"
+    trust_level: "encrypted_transit"
+    cidr: "172.16.254.0/30"
+    description: "Redundant IPsec IKEv2 + BGP tunnel and private Direct Connect linking on-prem edge to cloud TGW."
+    components:
+      - "IPsec VPN Tunnel (AES-256-GCM)"
+      - "BGP Route Reflector / Direct Connect"
+
+  - id: cloud_inspection_vpc
+    name: "Cloud Security Inspection VPC"
+    environment: "cloud"
+    trust_level: "security_inspection"
+    cidr: "10.100.0.0/24"
+    description: "Centralized Transit Gateway inspection hub with GWLB, virtual NGFW, and Suricata NIPS."
+    components:
+      - "Transit Gateway (tgw-hybrid)"
+      - "Gateway Load Balancer (GWLB)"
+      - "Virtual NGFW + Suricata NIPS (10.100.0.10)"
+
+  - id: cloud_public
+    name: "Cloud VPC Public Ingress Subnet"
+    environment: "cloud"
+    trust_level: "semi_trusted"
+    cidr: "10.200.1.0/24"
+    vpc_cidr: "10.200.0.0/16"
+    description: "Cloud ingress tier hosting Application Load Balancer, Cloud WAF, and NAT Gateway."
+    components:
+      - "Cloud ALB + OWASP WAF (10.200.1.10)"
+      - "Managed NAT Gateway (10.200.1.20)"
+
+  - id: cloud_private_app
+    name: "Cloud VPC Private App Subnet"
+    environment: "cloud"
+    trust_level: "internal_sensitive"
+    cidr: "10.200.2.0/24"
+    vpc_cidr: "10.200.0.0/16"
+    description: "Private container/API workloads (EKS/ECS) with IMDSv2 enforcement and eBPF/Falco HIDS."
+    components:
+      - "Microservice API Cluster (10.200.2.20)"
+      - "eBPF Runtime Sensor / Falco + EDR"
+
+  - id: cloud_isolated_data
+    name: "Cloud VPC Isolated Data Subnet"
+    environment: "cloud"
+    trust_level: "crown_jewels"
+    cidr: "10.200.3.0/24"
+    vpc_cidr: "10.200.0.0/16"
+    description: "Air-gapped data tier with zero internet gateway route; PrivateLink-only KMS/object storage and RDS."
+    components:
+      - "Managed RDS PostgreSQL (10.200.3.10)"
+      - "S3 / KMS PrivateLink Endpoint (10.200.3.50)"
+
+boundaries:
+  - id: bnd_ext_dmz
+    name: "Perimeter NGFW (fw-onprem-edge)"
+    source_zone: external
+    target_zone: onprem_dmz
+    controls: ["Stateful L3/L4", "L7 WAF/TLS Inspection", "Inline NIPS", "DNS Sinkhole"]
+
+  - id: bnd_dmz_internal
+    name: "Internal Core Firewall (fw-onprem-core)"
+    source_zone: onprem_dmz
+    target_zone: onprem_app_db
+    controls: ["Stateful L3/L4", "mTLS API Allowlist", "CDR/Sandbox Gate"]
+
+  - id: bnd_users_app
+    name: "Internal Micro-Segmentation (fw-onprem-core)"
+    source_zone: onprem_users
+    target_zone: onprem_app_db
+    controls: ["Stateful L3/L4", "OIDC App-ID", "Direct DB Block", "Peer SMB/RDP Block"]
+
+  - id: bnd_soc_telemetry
+    name: "SOC Out-of-Band Control Plane"
+    source_zone: onprem_soc_mgmt
+    target_zone: onprem_app_db
+    controls: ["PAM MFA Bastion", "Encrypted Syslog/Telemetry", "Sandbox Submission"]
+
+  - id: bnd_hybrid_tunnel
+    name: "Hybrid Interconnect (IPsec + Cloud Inspection VPC)"
+    source_zone: onprem_app_db
+    target_zone: cloud_inspection_vpc
+    controls: ["IPsec AES-256-GCM", "BGP Prefix Filter", "GWLB + Suricata NIPS"]
+
+  - id: bnd_cloud_ingress
+    name: "Cloud Edge (Cloud WAF + ALB)"
+    source_zone: external
+    target_zone: cloud_public
+    controls: ["DDoS Shield", "OWASP Core Rule Set", "Rate Limiting"]
+
+  - id: bnd_cloud_app
+    name: "Cloud Security Group (Public -> Private App)"
+    source_zone: cloud_public
+    target_zone: cloud_private_app
+    controls: ["Stateful SG", "Signed JWT Verification", "NACL Stateless Guard"]
+
+  - id: bnd_cloud_data
+    name: "Cloud Data Perimeter (Private App -> Isolated Data)"
+    source_zone: cloud_private_app
+    target_zone: cloud_isolated_data
+    controls: ["Stateful SG", "PostgreSQL TLS", "VPC PrivateLink", "No-IGW Route"]

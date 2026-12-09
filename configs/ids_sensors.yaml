@@ -1,0 +1,167 @@
+sensors:
+  - id: "IDS-NIPS-PERIMETER"
+    name: "Perimeter Inline NIPS (Suricata / NGFW Engine)"
+    sensor_type: "NIPS"
+    mode: "inline_prevention"
+    placement_zone: "onprem_dmz"
+    location: "Inline between fw-onprem-edge and DMZ switch (post-TLS decrypt)"
+    visibility_scope:
+      - "North-South Internet <-> DMZ traffic"
+      - "Inbound HTTP/S exploits, SMTP anomalies, C2 callbacks"
+    capabilities:
+      - "signature_matching"
+      - "protocol_anomaly_detection"
+      - "ja4_tls_fingerprinting"
+      - "inline_drop"
+    justification: >
+      Inline NIPS at the DMZ perimeter drops known exploit payloads (Log4j, SQLi, web shells)
+      before they strike DMZ proxies, while TLS decryption on fw-onprem-edge restores L7 payload
+      visibility without overloading internal core switches.
+    limitations_compensated_by: ["IDS-HIDS-DMZ", "IDS-NIDS-CORE"]
+
+  - id: "IDS-NIDS-CORE"
+    name: "Internal Core Passive NIDS (Zeek + Suricata TAP)"
+    sensor_type: "NIDS"
+    mode: "passive_detection"
+    placement_zone: "onprem_app_db"
+    location: "Out-of-band optical TAP / RSPAN on Core L3 Switch (VLANs 20, 30, 40)"
+    visibility_scope:
+      - "East-West lateral movement across internal VLANs"
+      - "Kerberos/NTLM anomalies, SMB enumeration, DNS tunneling"
+    capabilities:
+      - "east_west_flow_analysis"
+      - "beaconing_detection"
+      - "protocol_metadata_extraction"
+      - "siem_alerting"
+    justification: >
+      Passive TAP-based NIDS inspects high-throughput East-West traffic across VLANs 20/30/40
+      without introducing inline latency or a single point of failure, detecting lateral movement
+      and reconnaissance that bypasses perimeter firewalls.
+    limitations_compensated_by: ["IDS-HIDS-ENDPOINTS"]
+
+  - id: "IDS-NIPS-CLOUD-GWLB"
+    name: "Cloud Inspection VPC NIPS (GWLB + Suricata)"
+    sensor_type: "NIPS"
+    mode: "inline_prevention"
+    placement_zone: "cloud_inspection_vpc"
+    location: "Transit Gateway Inspection VPC behind Gateway Load Balancer"
+    visibility_scope:
+      - "Hybrid VPN / Direct Connect cross-boundary flows"
+      - "Inter-VPC East-West and Cloud Egress flows"
+    capabilities:
+      - "hybrid_cross_boundary_inspection"
+      - "signature_matching"
+      - "inline_drop"
+      - "vpc_flow_correlation"
+    justification: >
+      Centralizing Suricata NIPS behind AWS/Cloud GWLB in an Inspection VPC forces all hybrid
+      VPN and cross-VPC traffic through one scalable inspection plane, eliminating policy drift
+      between on-premises and cloud boundaries.
+    limitations_compensated_by: ["IDS-HIDS-CLOUD-EBPF"]
+
+  - id: "IDS-HIDS-ENDPOINTS"
+    name: "Endpoint HIDS / EDR Agent (Wazuh + Behavioral EDR)"
+    sensor_type: "HIDS"
+    mode: "active_host_prevention"
+    placement_zone: "onprem_users"
+    location: "All Corporate Workstations (VLAN 20) & Internal Servers (VLAN 30)"
+    visibility_scope:
+      - "Process creation trees, PowerShell/AMSI, registry persistence"
+      - "Local privilege escalation, credential dumping (LSASS)"
+      - "Encrypted TLS payloads post-decryption inside host memory"
+    capabilities:
+      - "process_behavior_monitoring"
+      - "file_integrity_monitoring"
+      - "amsi_script_inspection"
+      - "automated_host_quarantine"
+    justification: >
+      NIDS cannot inspect TLS-encrypted endpoints or local file/registry/memory execution.
+      Host-based EDR/HIDS observes the decrypted endpoint context, stops living-off-the-land
+      binaries (LOLBins), and isolates compromised hosts immediately via SOAR.
+    limitations_compensated_by: ["IDS-NIDS-CORE"]
+
+  - id: "IDS-HIDS-DMZ"
+    name: "DMZ Server HIDS + File Integrity Monitor"
+    sensor_type: "HIDS"
+    mode: "host_detection_and_fim"
+    placement_zone: "onprem_dmz"
+    location: "Reverse Proxy, Public API Relay, SEG, and DNS nodes in DMZ"
+    visibility_scope:
+      - "Web root / config tampering (FIM)"
+      - "Unexpected child shells spawned by web/mail daemons"
+    capabilities:
+      - "file_integrity_monitoring"
+      - "syscall_auditing"
+      - "rootkit_detection"
+    justification: >
+      DMZ hosts are exposed to untrusted input; HIDS + FIM detects web-shell drops or nginx/postfix
+      binary tampering even if an attacker chains a zero-day exploit past the WAF.
+    limitations_compensated_by: ["IDS-NIPS-PERIMETER"]
+
+  - id: "IDS-HIDS-CLOUD-EBPF"
+    name: "Cloud Workload eBPF Runtime HIDS (Falco + Cloud EDR)"
+    sensor_type: "HIDS"
+    mode: "runtime_prevention"
+    placement_zone: "cloud_private_app"
+    location: "DaemonSet / Agent on Cloud EKS/ECS nodes & Private App VMs"
+    visibility_scope:
+      - "Container syscalls, namespace escapes, IMDS access attempts"
+      - "Unexpected outbound sockets or cryptominer binaries"
+    capabilities:
+      - "ebpf_syscall_monitoring"
+      - "container_drift_prevention"
+      - "cloud_iam_anomaly_correlation"
+    justification: >
+      Ephemeral containers and encrypted service-mesh (mTLS) traffic evade traditional perimeter
+      network sensors. Kernel-level eBPF HIDS monitors syscalls in real time and kills drifting
+      containers before cloud credentials or RDS databases are accessed.
+    limitations_compensated_by: ["IDS-NIPS-CLOUD-GWLB"]
+
+signatures:
+  - id: "SIG-1001"
+    name: "Log4j JNDI Lookup Exploit"
+    severity: "CRITICAL"
+    pattern: "${jndi:"
+    sensor_targets: ["NIPS", "NIDS"]
+    action: "DROP"
+    mitre_technique: "T1190"
+
+  - id: "SIG-1002"
+    name: "SQL Injection / Union Select Probe"
+    severity: "HIGH"
+    pattern: "union select"
+    sensor_targets: ["NIPS", "NIDS"]
+    action: "DROP"
+    mitre_technique: "T1190"
+
+  - id: "SIG-1003"
+    name: "SMB Lateral Movement / PsExec Sweep"
+    severity: "CRITICAL"
+    pattern: "smb_psexec_lateral"
+    sensor_targets: ["NIDS", "NIPS"]
+    action: "ALERT_AND_BLOCK"
+    mitre_technique: "T1021.002"
+
+  - id: "SIG-1004"
+    name: "Cloud Metadata SSRF Attempt (IMDSv1)"
+    severity: "CRITICAL"
+    pattern: "169.254.169.254"
+    sensor_targets: ["NIPS", "HIDS"]
+    action: "DROP"
+    mitre_technique: "T1552.005"
+
+  - id: "SIG-2001"
+    name: "Encoded PowerShell + LSASS Memory Access"
+    severity: "CRITICAL"
+    pattern: "powershell_enc_lsass"
+    sensor_targets: ["HIDS"]
+    action: "QUARANTINE_HOST"
+    mitre_technique: "T1003.001"
+
+  - id: "SIG-2002"
+    name: "Container Escape / Privileged Execve Drift"
+    severity: "CRITICAL"
+    pattern: "container_nsenter_drift"
+    sensor_targets: ["HIDS"]
+    action: "KILL_PROCESS"
+    mitre_technique: "T1611"

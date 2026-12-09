@@ -1,0 +1,389 @@
+default_policy: "DENY"
+stateful_inspection:
+  enabled: true
+  drop_invalid_state: true
+  allow_established_related: true
+  session_timeout_seconds:
+    tcp: 3600
+    udp: 120
+    icmp: 30
+
+rules:
+  # =========================================================================
+  # Boundary 1: External Internet <-> On-Prem DMZ (fw-onprem-edge)
+  # =========================================================================
+  - id: "FW-EXT-01"
+    boundary: "bnd_ext_dmz"
+    priority: 100
+    source_zone: "external"
+    source_cidr: "0.0.0.0/0"
+    dest_zone: "onprem_dmz"
+    dest_cidr: "10.10.10.10/32"
+    protocol: "TCP"
+    dest_ports: [443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "https-tls1.3"
+      tls_inspection: true
+      waf_enabled: true
+      allowed_http_methods: ["GET", "POST", "HEAD"]
+      blocked_uri_patterns: ["../", "union select", "<script>", "${jndi:", "/etc/passwd", "; cat "]
+      rate_limit_rpm: 1200
+    log_level: "INFO"
+    rationale: "Permit public HTTPS to DMZ reverse proxy/WAF with TLS 1.3 and OWASP L7 inspection."
+
+  - id: "FW-EXT-02"
+    boundary: "bnd_ext_dmz"
+    priority: 110
+    source_zone: "external"
+    source_cidr: "0.0.0.0/0"
+    dest_zone: "onprem_dmz"
+    dest_cidr: "10.10.10.30/32"
+    protocol: "TCP"
+    dest_ports: [25, 587]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "smtp-starttls"
+      require_starttls: true
+      dmarc_spf_dkim_enforce: true
+      sandbox_attachments: true
+    log_level: "INFO"
+    rationale: "Allow inbound SMTP only to Secure Email Gateway with STARTTLS and DMARC/sandbox enforcement."
+
+  - id: "FW-EXT-03"
+    boundary: "bnd_ext_dmz"
+    priority: 120
+    source_zone: "onprem_dmz"
+    source_cidr: "10.10.10.40/32"
+    dest_zone: "external"
+    dest_cidr: "0.0.0.0/0"
+    protocol: "UDP"
+    dest_ports: [53]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "dns-dnssec"
+      dns_sinkhole_enabled: true
+      blocked_domains: ["c2-beacon.bad", "exfil-drop.evil", "ransom-key.xyz"]
+    log_level: "INFO"
+    rationale: "Permit outbound DNS only from DMZ DNS resolver with DNSSEC and malicious domain sinkholing."
+
+  - id: "FW-EXT-99"
+    boundary: "bnd_ext_dmz"
+    priority: 199
+    source_zone: "external"
+    source_cidr: "0.0.0.0/0"
+    dest_zone: "onprem_dmz"
+    dest_cidr: "10.10.10.0/24"
+    protocol: "ANY"
+    dest_ports: []
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "any"
+    log_level: "HIGH"
+    rationale: "Explicit perimeter catch-all deny for unsolicited ports (SSH, RDP, SMB, raw HTTP)."
+
+  # =========================================================================
+  # Boundary 2: On-Prem DMZ <-> Internal Subnets (fw-onprem-core)
+  # =========================================================================
+  - id: "FW-DMZ-01"
+    boundary: "bnd_dmz_internal"
+    priority: 200
+    source_zone: "onprem_dmz"
+    source_cidr: "10.10.10.10/32"
+    dest_zone: "onprem_app_db"
+    dest_cidr: "10.20.20.20/32"
+    protocol: "TCP"
+    dest_ports: [8443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "mtls-rest-api"
+      require_mtls: true
+      allowed_http_methods: ["GET", "POST"]
+      blocked_uri_patterns: ["../", "union select", "${jndi:", "xp_cmdshell"]
+    log_level: "INFO"
+    rationale: "Allow DMZ WAF proxy to reach internal app tier strictly over mTLS port 8443."
+
+  - id: "FW-DMZ-02"
+    boundary: "bnd_dmz_internal"
+    priority: 210
+    source_zone: "onprem_dmz"
+    source_cidr: "10.10.10.30/32"
+    dest_zone: "onprem_app_db"
+    dest_cidr: "10.20.20.40/32"
+    protocol: "TCP"
+    dest_ports: [587]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "smtp-clean-relay"
+      require_sandbox_clean: true
+    log_level: "INFO"
+    rationale: "Forward only sandbox-verified and CDR-sanitized mail from SEG to internal mail relay."
+
+  - id: "FW-DMZ-03"
+    boundary: "bnd_dmz_internal"
+    priority: 220
+    source_zone: "onprem_dmz"
+    source_cidr: "10.10.10.30/32"
+    dest_zone: "onprem_soc_mgmt"
+    dest_cidr: "10.20.30.20/32"
+    protocol: "TCP"
+    dest_ports: [443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "sandbox-submission-api"
+      require_mtls: true
+    log_level: "INFO"
+    rationale: "Allow SEG to submit suspicious attachments to the isolated SOC sandbox."
+
+  - id: "FW-DMZ-04"
+    boundary: "bnd_dmz_internal"
+    priority: 299
+    source_zone: "onprem_dmz"
+    source_cidr: "10.10.10.0/24"
+    dest_zone: "ANY"
+    dest_cidr: "10.20.0.0/16"
+    protocol: "ANY"
+    dest_ports: []
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "any"
+    log_level: "CRITICAL"
+    rationale: "Prevent compromised DMZ hosts from initiating lateral connections to internal subnets or DBs."
+
+  # =========================================================================
+  # Boundary 3: Internal Micro-Segmentation & SOC (fw-onprem-core)
+  # =========================================================================
+  - id: "FW-INT-01"
+    boundary: "bnd_users_app"
+    priority: 300
+    source_zone: "onprem_users"
+    source_cidr: "10.20.10.0/24"
+    dest_zone: "onprem_app_db"
+    dest_cidr: "10.20.20.20/32"
+    protocol: "TCP"
+    dest_ports: [443, 8443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "internal-web-oidc"
+      require_oidc_token: true
+      allowed_http_methods: ["GET", "POST", "PUT"]
+    log_level: "INFO"
+    rationale: "Workstations access internal apps via HTTPS with OIDC identity checks; no direct DB access."
+
+  - id: "FW-INT-02"
+    boundary: "bnd_users_app"
+    priority: 310
+    source_zone: "onprem_users"
+    source_cidr: "10.20.10.0/24"
+    dest_zone: "onprem_users"
+    dest_cidr: "10.20.10.0/24"
+    protocol: "TCP"
+    dest_ports: [135, 139, 445, 3389, 5985, 5986]
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "lateral-admin-block"
+    log_level: "HIGH"
+    rationale: "Block workstation-to-workstation SMB, RPC, RDP, and WinRM to halt ransomware propagation."
+
+  - id: "FW-INT-03"
+    boundary: "bnd_users_app"
+    priority: 320
+    source_zone: "onprem_users"
+    source_cidr: "10.20.10.0/24"
+    dest_zone: "onprem_app_db"
+    dest_cidr: "10.20.20.100/32"
+    protocol: "TCP"
+    dest_ports: [5432, 22, 3389, 445]
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "direct-db-block"
+    log_level: "CRITICAL"
+    rationale: "Enforce tiered access: user workstations may never connect directly to primary database."
+
+  - id: "FW-INT-04"
+    boundary: "bnd_soc_telemetry"
+    priority: 330
+    source_zone: "onprem_soc_mgmt"
+    source_cidr: "10.20.30.30/32"
+    dest_zone: "ANY"
+    dest_cidr: "10.0.0.0/8"
+    protocol: "TCP"
+    dest_ports: [22, 3389]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "pam-recorded-admin"
+      require_mfa: true
+      session_recording: true
+    log_level: "INFO"
+    rationale: "Allow administrative SSH/RDP exclusively from MFA-enforced PAM Bastion with full session recording."
+
+  - id: "FW-INT-05"
+    boundary: "bnd_soc_telemetry"
+    priority: 340
+    source_zone: "ANY"
+    source_cidr: "10.0.0.0/8"
+    dest_zone: "onprem_soc_mgmt"
+    dest_cidr: "10.20.30.10/32"
+    protocol: "TCP"
+    dest_ports: [443, 6514]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "syslog-tls-edr-telemetry"
+      tls_inspection: false
+    log_level: "INFO"
+    rationale: "Permit encrypted syslog/EDR telemetry ingestion from all zones into the SOC SIEM."
+
+  # =========================================================================
+  # Boundary 4: Hybrid Interconnect (On-Prem <-> Cloud Inspection VPC)
+  # =========================================================================
+  - id: "FW-HYB-01"
+    boundary: "bnd_hybrid_tunnel"
+    priority: 400
+    source_zone: "onprem_app_db"
+    source_cidr: "10.20.20.0/24"
+    dest_zone: "cloud_private_app"
+    dest_cidr: "10.200.2.0/24"
+    protocol: "TCP"
+    dest_ports: [8443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "grpc-mtls-hybrid"
+      require_mtls: true
+    log_level: "INFO"
+    rationale: "Permit authenticated mTLS service-to-service traffic from On-Prem App tier to Cloud Private App."
+
+  - id: "FW-HYB-02"
+    boundary: "bnd_hybrid_tunnel"
+    priority: 410
+    source_zone: "onprem_users"
+    source_cidr: "10.20.10.0/24"
+    dest_zone: "cloud_isolated_data"
+    dest_cidr: "10.200.3.0/24"
+    protocol: "ANY"
+    dest_ports: []
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "hybrid-data-block"
+    log_level: "CRITICAL"
+    rationale: "Block corporate endpoints from reaching cloud isolated data subnets across the hybrid VPN."
+
+  - id: "FW-HYB-03"
+    boundary: "bnd_hybrid_tunnel"
+    priority: 420
+    source_zone: "ANY"
+    source_cidr: "10.0.0.0/8"
+    dest_zone: "ANY"
+    dest_cidr: "10.200.0.0/16"
+    protocol: "TCP"
+    dest_ports: [445, 139, 3389]
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "hybrid-lateral-block"
+    log_level: "CRITICAL"
+    rationale: "Prevent SMB/RDP lateral movement from traversing the on-prem-to-cloud hybrid boundary."
+
+  # =========================================================================
+  # Boundary 5: Cloud VPC Boundaries (WAF, SG, NACL, Data Perimeter)
+  # =========================================================================
+  - id: "FW-CLD-01"
+    boundary: "bnd_cloud_ingress"
+    priority: 500
+    source_zone: "external"
+    source_cidr: "0.0.0.0/0"
+    dest_zone: "cloud_public"
+    dest_cidr: "10.200.1.10/32"
+    protocol: "TCP"
+    dest_ports: [443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "https-cloud-waf"
+      waf_enabled: true
+      allowed_http_methods: ["GET", "POST"]
+      blocked_uri_patterns: ["../", "union select", "<script>", "${jndi:", "169.254.169.254"]
+      rate_limit_rpm: 2000
+    log_level: "INFO"
+    rationale: "Expose Cloud ALB/WAF strictly on HTTPS/443 with OWASP filtering and SSRF pattern blocking."
+
+  - id: "FW-CLD-02"
+    boundary: "bnd_cloud_app"
+    priority: 510
+    source_zone: "cloud_public"
+    source_cidr: "10.200.1.0/24"
+    dest_zone: "cloud_private_app"
+    dest_cidr: "10.200.2.0/24"
+    protocol: "TCP"
+    dest_ports: [8080]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "http-signed-jwt"
+      require_oidc_token: true
+      blocked_uri_patterns: ["169.254.169.254", "../"]
+    log_level: "INFO"
+    rationale: "Cloud ALB forwards only authenticated API calls to private microservices on TCP/8080."
+
+  - id: "FW-CLD-03"
+    boundary: "bnd_cloud_data"
+    priority: 520
+    source_zone: "cloud_private_app"
+    source_cidr: "10.200.2.0/24"
+    dest_zone: "cloud_isolated_data"
+    dest_cidr: "10.200.3.0/24"
+    protocol: "TCP"
+    dest_ports: [5432, 443]
+    action: "ALLOW"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "postgres-tls-privatelink"
+      require_mtls: true
+    log_level: "INFO"
+    rationale: "Allow Cloud Private App tier to query RDS PostgreSQL (5432) and KMS/S3 PrivateLink (443)."
+
+  - id: "FW-CLD-04"
+    boundary: "bnd_cloud_data"
+    priority: 530
+    source_zone: "cloud_private_app"
+    source_cidr: "10.200.2.0/24"
+    dest_zone: "external"
+    dest_cidr: "169.254.169.254/32"
+    protocol: "TCP"
+    dest_ports: [80]
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "imdsv1-ssrf-block"
+    log_level: "CRITICAL"
+    rationale: "Mitigate cloud instance metadata SSRF attacks (IMDSv2 token + hop-limit=1 enforced)."
+
+  - id: "FW-CLD-05"
+    boundary: "bnd_cloud_data"
+    priority: 599
+    source_zone: "cloud_isolated_data"
+    source_cidr: "10.200.3.0/24"
+    dest_zone: "external"
+    dest_cidr: "0.0.0.0/0"
+    protocol: "ANY"
+    dest_ports: []
+    action: "DENY"
+    stateful_track: true
+    app_layer_profile:
+      app_id: "no-egress-data-tier"
+    log_level: "CRITICAL"
+    rationale: "Enforce zero direct internet egress from Cloud Isolated Data subnet to prevent exfiltration."
